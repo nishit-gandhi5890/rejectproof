@@ -305,8 +305,10 @@ function render(){
   const fixes=docs.filter(d=>d.s==='bad'), fixCard=document.getElementById('fixCard');
   if(fixes.length){ fixCard.hidden=false; fixCard.innerHTML=`<div class="pad"><h3>${I.warn} Fix these before you submit</h3><ol>${fixes.map(f=>`<li><b>${esc(f.t.replace(/\s*—.*$/,''))}.</b> ${esc(f.p)}</li>`).join('')}</ol></div>`; }
   else fixCard.hidden=true;
-  document.getElementById('sec-cov').innerHTML=cov.length?`<h3>Coverage</h3><div class="card">${cov.map(findingHTML).join('')}</div>`:'';
-  document.getElementById('sec-doc').innerHTML=docs.length?`<h3>Documents</h3><div class="card">${docs.map(findingHTML).join('')}</div>`:'';
+  const realRun=claimSource==='you';
+  const notice=(txt)=>`<div style="padding:13px 15px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2);color:var(--muted);font-size:13.5px;line-height:1.45">${txt}</div>`;
+  document.getElementById('sec-cov').innerHTML=cov.length?`<h3>Coverage</h3><div class="card">${cov.map(findingHTML).join('')}</div>`:(realRun&&!claim._hasPolicy?`<h3>Coverage</h3>${notice("Coverage not checked — upload your <b>policy document</b> to see what's covered, waiting periods and exclusions.")}`:'');
+  document.getElementById('sec-doc').innerHTML=docs.length?`<h3>Documents</h3><div class="card">${docs.map(findingHTML).join('')}</div>`:(realRun&&!claim._hasDocs?`<h3>Documents &amp; deductions</h3>${notice("Not checked — upload your <b>hospital bills and discharge summary</b> to catch missing papers and estimate your deductions.")}`:'');
   document.getElementById('sec-amt').innerHTML=(amt.length||calcHTML)?`<h3>Amount &amp; deductions</h3>${calcHTML}${amt.length?`<div class="card"${calcHTML?' style="margin-top:14px"':''}>${amtOrdered.map(f=>findingHTML(Object.assign({},f,{amt:null}))).join('')}</div>`:''}`:'';
   const modelNote=(claimSource==='you' && claim._model)?'  ·  Analysed by '+claim._model:'';
   document.getElementById('disclaimer').textContent='Estimates only. Final deductions and approval are decided by your insurer — ClaimReady helps you catch common problems before you submit, it doesn’t guarantee the outcome.'+modelNote;
@@ -437,6 +439,7 @@ async function runAnalyzing(payload){
     if(!r.ok){ showError('The analysis service returned an error.', (out&&(out.detail||out.error))||('HTTP '+r.status)); return; }
     if(!out||(!out.coverage&&!out.documents&&!out.amounts)){ showError('The analysis returned no result.', 'Try again, or check your API key / server logs.'); return; }
     out.coverage=out.coverage||[]; out.documents=out.documents||[]; out.amounts=out.amounts||[];
+    out._hasPolicy = payload.policy.length>0; out._hasDocs = payload.docs.length>0;
     claim=out; claimSource='you'; render(); show('results');
   }catch(e){ await minWait; showError('Couldn’t reach the analysis service.', (e&&e.message)||'network error'); }
 }
