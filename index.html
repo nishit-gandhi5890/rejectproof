@@ -309,7 +309,7 @@ function render(){
   const notice=(txt)=>`<div style="padding:13px 15px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2);color:var(--muted);font-size:13.5px;line-height:1.45">${txt}</div>`;
   document.getElementById('sec-cov').innerHTML=cov.length?`<h3>Coverage</h3><div class="card">${cov.map(findingHTML).join('')}</div>`:(realRun&&!claim._hasPolicy?`<h3>Coverage</h3>${notice("Coverage not checked — upload your <b>policy document</b> to see what's covered, waiting periods and exclusions.")}`:'');
   document.getElementById('sec-doc').innerHTML=docs.length?`<h3>Documents</h3><div class="card">${docs.map(findingHTML).join('')}</div>`:(realRun&&!claim._hasDocs?`<h3>Documents &amp; deductions</h3>${notice("Not checked — upload your <b>hospital bills and discharge summary</b> to catch missing papers and estimate your deductions.")}`:'');
-  document.getElementById('sec-amt').innerHTML=(amt.length||calcHTML)?`<h3>Amount &amp; deductions</h3>${calcHTML}${amt.length?`<div class="card"${calcHTML?' style="margin-top:14px"':''}>${amtOrdered.map(f=>findingHTML(f)).join('')}</div>`:''}`:'';
+  document.getElementById('sec-amt').innerHTML=(amt.length||calcHTML)?`<h3>Amount &amp; deductions</h3>${amt.length?`<div class="card"${calcHTML?' style="margin-bottom:14px"':''}>${amtOrdered.map(f=>findingHTML(f.dir==='bad'?f:Object.assign({},f,{amt:null}))).join('')}</div>`:''}${calcHTML}`:'';
   const modelNote=(claimSource==='you' && claim._model)?'  ·  Analysed by '+claim._model:'';
   document.getElementById('disclaimer').textContent='Estimates only. Final deductions and approval are decided by your insurer — ClaimReady helps you catch common problems before you submit, it doesn’t guarantee the outcome.'+modelNote;
 }
