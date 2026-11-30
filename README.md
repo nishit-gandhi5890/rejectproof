@@ -1,4 +1,4 @@
-# ClaimReady
+# RejectProof
 
 A pre-submission health-insurance **reimbursement claim checker**. You upload your policy and hospital documents, and before you submit, it tells you what's covered, which documents are missing, and what the insurer is likely to deduct (room-rent cap, non-payable items, co-pay).
 
