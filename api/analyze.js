@@ -1,4 +1,4 @@
-// ClaimReady — analysis API. Sends the uploaded documents to Google Gemini (full
+// RejectProof — analysis API. Sends the uploaded documents to Google Gemini (full
 // resolution, all pages) and returns structured claim-readiness findings as JSON.
 // Retries and falls back across Flash models when one is overloaded (503/429).
 //
@@ -96,7 +96,7 @@ export default async function handler(req, res) {
 function safe(s) { return String(s || '').slice(0, 600); }
 
 function buildPrompt(manifest) {
-  return `You are ClaimReady, an assistant that pre-checks an Indian health-insurance REIMBURSEMENT claim BEFORE the patient submits it, so they can fix problems and avoid rejections or insurer queries.
+  return `You are RejectProof, an assistant that pre-checks an Indian health-insurance REIMBURSEMENT claim BEFORE the patient submits it, so they can fix problems and avoid rejections or insurer queries.
 
 You are given the patient's POLICY and CLAIM DOCUMENTS as attached files (PDFs and/or photos). Read EVERY page of EVERY file carefully and at full detail.
 
