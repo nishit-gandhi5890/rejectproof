@@ -1,8 +1,8 @@
 # RejectProof
 
-A pre-submission health-insurance **reimbursement claim checker**. You upload your policy and hospital documents, and before you submit, it tells you what's covered, which documents are missing, and what the insurer is likely to deduct (room-rent cap, non-payable items, co-pay).
+A pre-submission health-insurance **reimbursement claim checker**. You upload your policy and hospital documents, and before you submit, it tells you what's covered, which documents are missing, and what the insurer is likely to deduct from your actual bill (room-rent over the cap, non-payable items).
 
-**Live:** https://claimready-wheat.vercel.app
+**Live:** https://rejectproof.vercel.app
 
 ## How it's built
 - One user, one journey: **upload → analyze → fix list.**
