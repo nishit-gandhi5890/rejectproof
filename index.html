@@ -175,6 +175,26 @@ header{position:sticky; top:env(safe-area-inset-top,0px); z-index:5; background:
     <input type="file" id="policyInput" accept="application/pdf,image/*" multiple hidden>
     <input type="file" id="docsInput" accept="application/pdf,image/*" multiple hidden>
     <input type="file" id="cardInput" accept="application/pdf,image/*" multiple hidden>
+    <div class="relrow">
+      <label for="relSelect" class="rellabel"><b>Who is the patient?</b><small>Needed to apply any co-pay — some policies charge a co-pay on a parent’s claim</small></label>
+      <select id="relSelect" class="relsel" aria-label="Patient's relationship to the policyholder">
+        <option value="" selected>Select relationship…</option>
+        <option value="self">Myself (the employee)</option>
+        <option value="spouse">Spouse</option>
+        <option value="child">Child</option>
+        <option value="parent">Parent</option>
+        <option value="parent_in_law">Parent-in-law</option>
+      </select>
+    </div>
+    <style>
+      .relrow{display:flex;flex-direction:column;gap:6px;margin:16px 0 2px}
+      .rellabel b{font:600 14px/1.3 var(--display,sans-serif);color:var(--ink)}
+      .rellabel small{display:block;color:var(--muted);font:400 12px/1.4 var(--body,sans-serif);margin-top:3px}
+      .relsel{appearance:none;-webkit-appearance:none;width:100%;padding:12px 14px;border:1px solid var(--line);
+        border-radius:var(--radius,12px);background:var(--surface);color:var(--ink);
+        font:500 15px/1.2 var(--body,sans-serif);box-shadow:var(--shadow);cursor:pointer}
+      .relsel:focus{outline:2px solid var(--primary);outline-offset:1px}
+    </style>
     <div class="actions"><button class="btn-clear" id="clearBtn" hidden>Clear all documents</button><button class="btn" id="analyzeBtn" disabled>Analyze my claim</button></div>
     <div class="samplelink"><button id="loadSample">Don’t have files handy? See a sample claim →</button></div>
     <p class="note">PDFs and photos are both accepted. Upload your policy and all hospital bills, receipts and reports for the most accurate result.</p>
@@ -319,7 +339,7 @@ function show(v){ Object.values(views).forEach(id=>document.getElementById(id).c
 
 let policyArr=[], docArr=[], cardArr=[];
 const analyzeBtn=document.getElementById('analyzeBtn');
-function refreshBtn(){ const has=policyArr.length||docArr.length||cardArr.length; analyzeBtn.disabled=!has; const cb=document.getElementById('clearBtn'); if(cb) cb.hidden=!has; }
+function refreshBtn(){ const has=policyArr.length||docArr.length||cardArr.length; const rel=(document.getElementById('relSelect')||{}).value; analyzeBtn.disabled=!(has&&rel); const cb=document.getElementById('clearBtn'); if(cb) cb.hidden=!has; }
 const groups={policy:['policyFiles',()=>policyArr], docs:['docFiles',()=>docArr], card:['cardFiles',()=>cardArr]};
 function renderChips(){
   for(const g in groups){ const [id,get]=groups[g]; const arr=get(); const el=document.getElementById(id);
@@ -333,7 +353,7 @@ function removeFile(g,i){
   else if(g==='card'){ cardArr.splice(i,1); cardInput.value=''; }
   renderChips(); refreshBtn();
 }
-function resetUpload(){ policyArr=[]; docArr=[]; cardArr=[]; policyInput.value=''; docsInput.value=''; cardInput.value=''; renderChips(); refreshBtn(); }
+function resetUpload(){ policyArr=[]; docArr=[]; cardArr=[]; policyInput.value=''; docsInput.value=''; cardInput.value=''; const rs=document.getElementById('relSelect'); if(rs) rs.value=''; renderChips(); refreshBtn(); }
 document.addEventListener('click',e=>{ const b=e.target.closest('.rm'); if(b){ removeFile(b.dataset.g, +b.dataset.i); } });
 const policyInput=document.getElementById('policyInput'), docsInput=document.getElementById('docsInput'), cardInput=document.getElementById('cardInput');
 document.getElementById('dropPolicy').onclick=()=>policyInput.click();
@@ -343,6 +363,7 @@ function addFiles(arr,list){ for(const f of list){ if(!arr.some(e=>e.name===f.na
 policyInput.onchange=()=>{ addFiles(policyArr,[...policyInput.files]); policyInput.value=''; renderChips(); refreshBtn(); };
 docsInput.onchange=()=>{ addFiles(docArr,[...docsInput.files]); docsInput.value=''; renderChips(); refreshBtn(); };
 cardInput.onchange=()=>{ addFiles(cardArr,[...cardInput.files]); cardInput.value=''; renderChips(); refreshBtn(); };
+document.getElementById('relSelect').onchange=refreshBtn;
 document.getElementById('clearBtn').onclick=()=>resetUpload();
 document.getElementById('loadSample').onclick=()=>runAnalyzing(null);
 analyzeBtn.onclick=()=>{ if(policyArr.length||docArr.length||cardArr.length) runAnalyzing({policy:policyArr,docs:docArr,card:cardArr}); };
@@ -433,7 +454,8 @@ async function runAnalyzing(payload){
     addGroup(claimFiles);   // bills + reports + discharge first — never dropped
     addGroup(policyFiles);  // policy fills whatever budget remains
     if(!parts.length){ await minWait; showError('Couldn’t read these files.', 'Try clearer PDFs or photos.'); return; }
-    const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files:parts})});
+    const rel=(document.getElementById('relSelect')||{}).value||'';
+    const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files:parts, relationship:rel})});
     const out=await r.json().catch(()=>null);
     await minWait;
     if(!r.ok){ showError('The analysis service returned an error.', (out&&(out.detail||out.error))||('HTTP '+r.status)); return; }
