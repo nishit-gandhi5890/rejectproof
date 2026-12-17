@@ -1,0 +1,58 @@
+{
+  "meta": { "source": "IRDAI circular 146/07/2016", "engineVersion": "v2.0", "default": "payable" },
+
+  "abbreviations": {
+    "regn": "registration", "reg": "registration", "admn": "admission", "adm": "admission",
+    "inj": "injection", "disp": "disposable", "cons": "consumable", "consum": "consumable",
+    "chg": "charges", "chgs": "charges", "chrg": "charges", "surg": "surgical",
+    "misc": "miscellaneous", "cath": "catheter", "dressng": "dressing", "exam": "examination",
+    "qty": "", "nos": "", "pcs": "", "pkt": "", "ml": "", "mg": "", "gm": "", "unit": "", "set": ""
+  },
+
+  "guardAlwaysPayable": [
+    "room rent", "room charge", "bed charge", "icu", "ccu", "ot charge", "theatre charge", "ward charge",
+    "surgeon", "anaesthesia", "anesthesia", "anaesthetist", "consultant", "consultation", "doctor fee", "doctor visit", "visit charge",
+    "implant", "stent", "mesh", "plate", "screw", "prosthesis",
+    "investigation", "laboratory", "pathology", "scan", "mri", "ct scan",
+    "ecg", "echo", "usg", "ultrasound", "biopsy", "blood test", "histopathology", "culture",
+    "medicine", "pharmacy", "drug", "tablet", "capsule", "syrup", "ointment", "injection", "infusion",
+    "oxygen charge", "physiotherapy", "dialysis", "chemotherapy", "nursing charge",
+    "gst", "cgst", "sgst", "igst"
+  ],
+
+  "items": [
+    { "id": "gloves", "status": "cond", "keywords": ["gloves","glove","hand gloves","examination gloves","exam gloves","surgical gloves","latex gloves","sterile gloves","paper gloves","disposable gloves"] },
+    { "id": "mask", "status": "np", "keywords": ["mask","face mask","surgical mask","flexi mask","oxygen mask","n95","nebuliser mask"] },
+    { "id": "gown_apron", "status": "np", "keywords": ["gown","surgeon gown","patient gown","apron","disposable apron"] },
+    { "id": "cap", "status": "np", "keywords": ["surgical cap","surgeon cap","theatre cap"] },
+    { "id": "cotton_gauze_bandage", "status": "np", "keywords": ["cotton","cotton bandage","gauze","gause","crepe bandage","adhesive bandage","band aid","hansaplast","micropore","surgical tape","cliniplast","curapore","tegaderm","vasofix","dressing pad","eye pad"] },
+    { "id": "syringe_needle_cannula", "status": "np", "keywords": ["syringe","needle","iv cannula","cannula","branula","iv set","infusion set","scalp vein set","sterile injection"] },
+    { "id": "blade_razor", "status": "np", "keywords": ["surgical blade","scalpel","razor","disposable razor","harmonic scalpel","shaver"] },
+    { "id": "underpad_bedpan", "status": "np", "keywords": ["under pad","underpad","bed under pad","diaper","bed pan","sanitary pad","draw sheet","clean sheet"] },
+    { "id": "antiseptic_spirit", "status": "cond", "keywords": ["antiseptic","disinfectant","spirit","betadine","hydrogen peroxide","alcohol swab","sterillium","savlon","scrub solution"] },
+    { "id": "covers", "status": "np", "keywords": ["shoe cover","foot cover","camera cover","trolly cover","microscope cover","microshield"] },
+    { "id": "toiletries", "status": "np", "keywords": ["toothpaste","toothbrush","soap","comb","powder","slippers","leggings","hand wash","tissue","tissue paper","buds","moisturiser","oil charges","room freshener","eau-de-cologne","cosy towel","hair removal cream"] },
+    { "id": "baby_items", "status": "np", "keywords": ["baby food","infant food","baby set","baby bottles","baby utilities","baby charges","cradle charges"] },
+    { "id": "food_comfort", "status": "np", "keywords": ["food charges","mineral water","extra diet","guest services","barber","beauty services","blanket","warmer"] },
+    { "id": "attendant_laundry", "status": "np", "keywords": ["attendant charges","laundry","washing charges"] },
+    { "id": "registration_admin", "status": "np", "keywords": ["registration","admission charges","admission kit","file opening","documentation charges","administrative","preparation charges","discharge procedure"] },
+    { "id": "records_certificates", "status": "np", "keywords": ["medical records","medical certificate","birth certificate","certificate charges","mlc","medico legal","daily chart","diabetic chart","photocopies","prescription on discharge"] },
+    { "id": "misc_admin_charges", "status": "np", "keywords": ["courier","conveyance","telephone","email","internet","entrance pass","visitors pass","incidental","miscellaneous","surcharges","maintenance charges"] },
+    { "id": "room_elements", "status": "np", "keywords": ["luxury tax","hvac","housekeeping","television","air conditioner","service charge","name tag","identification band"] },
+    { "id": "gels_analgesic", "status": "cond", "keywords": ["digestion gel","gelusil","volini","analgesic gel","zytee","mouth paint","sugar free tablet","lozenges"] },
+    { "id": "mouthwash", "status": "cond", "keywords": ["listerine","antiseptic mouthwash","mouthwash"] },
+    { "id": "ecg_electrodes", "status": "cond", "keywords": ["ecg electrode","electrode"] },
+    { "id": "nebuliser_inhaler", "status": "np", "keywords": ["nebuliser kit","nebulizer kit","nebulisation kit","spacer","steam inhaler"] },
+    { "id": "oxygen_monitoring", "status": "np", "keywords": ["oxygen cylinder","spo2 probe","pulse oximeter","pulseoxymeter","bipap","cpap","capd","boyles apparatus"] },
+    { "id": "mobility_support", "status": "np", "keywords": ["walking aid","commode","armsling","sling","cervical collar","splint","knee brace","knee immobilizer","shoulder immobilizer","lumbo sacral belt","abdominal binder","pelvic traction belt","visco belt","diabetic footwear","thermometer"] },
+    { "id": "urine_sputum", "status": "np", "keywords": ["urine container","urine bag","urometer","urine jug","kidney tray","sputum cup","ounce glass","pan can"] },
+    { "id": "nursing_dietician", "status": "cond", "keywords": ["private nurse","special nursing","dietician charges","nutrition planning","diet charges"] },
+    { "id": "kits", "status": "np", "keywords": ["delivery kit","orthokit","recovery kit","orthobundle","gynaec bundle","hiv kit","eye kit"] },
+    { "id": "glucometer_strips", "status": "np", "keywords": ["accu check","glucometer","glucometry","strips"] },
+    { "id": "fees_referral_outstation", "status": "np", "keywords": ["referral doctor","outstation surgeon","outstation consultant","home visit charges"] },
+    { "id": "xray_film", "status": "np", "keywords": ["x-ray film","xray film"] },
+    { "id": "ambulance", "status": "cond", "note": "many policies cover ambulance up to a sub-limit", "keywords": ["ambulance","ambulance collar","ambulance equipment"] },
+    { "id": "vaccination", "status": "cond", "note": "some vaccines are payable", "keywords": ["vaccination charges","vaccine"] },
+    { "id": "misc_brands", "status": "np", "keywords": ["sofnet","softovac","stockings","ahd","trolly cover"] }
+  ]
+}
