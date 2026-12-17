@@ -1,4 +1,4 @@
-// RejectProof — analysis API (v2).
+// RejectProof — analysis API (v2, ESM).
 // The LLM only READS the documents (document + coverage checks, and a raw
 // extract of bill line items + policy figures). ALL deduction classification
 // and arithmetic happen in code (classifier.js) — so the money is deterministic.
@@ -8,13 +8,12 @@
 //   GEMINI_MODEL          (optional) main model
 //   GEMINI_MODEL_BACKUP   (optional) fallback model
 //
-// NOTE: these files use CommonJS (require / module.exports). If your
-// package.json has "type": "module", tell me and I'll give an ESM version.
+// This is the ESM version (import / export default). The dictionary is embedded
+// inside classifier.js, so there is no JSON file to add.
 
-const { prepareDict, analyzeDeductions } = require('./classifier');
-const DICT = prepareDict(require('./nonpayable-dictionary.json'));
+import { runDeductions } from './classifier.js';
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
 
   const KEY = process.env.GEMINI_API_KEY;
@@ -75,7 +74,7 @@ module.exports = async function handler(req, res) {
             roomCharge: data.roomCharge || {},
             bills: Array.isArray(data.bills) ? data.bills : []
           };
-          const result = analyzeDeductions(extract, DICT);
+          const result = runDeductions(extract);
 
           const nonPayableItems = result.classified
             .filter(c => c.status === 'np' || c.status === 'cond')
@@ -100,8 +99,8 @@ module.exports = async function handler(req, res) {
             documents: Array.isArray(data.documents) ? data.documents : [],
             amounts: buildAmounts(payout),
             payout,
-            assumptions: result.assumptions,   // the "depends on your insurer" notes
-            flags: result.flags,               // reconciliation / verify flags
+            assumptions: result.assumptions,
+            flags: result.flags,
             _model: model
           };
           res.status(200).json(response);
@@ -119,12 +118,11 @@ module.exports = async function handler(req, res) {
   if (last.status === 429) res.status(502).json({ error: 'Free-tier limit reached', detail: 'Rate limit hit on: ' + tried + '. Wait a bit, or set GEMINI_MODEL / GEMINI_MODEL_BACKUP to a different model.' });
   else if (last.status === 503) res.status(502).json({ error: 'The AI is busy right now', detail: 'Model overloaded (' + tried + '). Wait a minute and try again.' });
   else res.status(502).json({ error: 'Analysis failed', detail: 'Models tried: ' + tried + '. ' + safe(last.raw) });
-};
+}
 
 function safe(s){ return String(s || '').slice(0, 600); }
-function rupee(n){ return '₹' + Number(n || 0).toLocaleString('en-IN'); }
+function rupee(n){ return '\u20B9' + Number(n || 0).toLocaleString('en-IN'); }
 
-// Build the money "findings" from the deterministic payout (so the UI shows them).
 function buildAmounts(payout){
   const a = [];
   if (payout.otherDeductions > 0)
