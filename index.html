@@ -403,9 +403,9 @@ async function fileToParts(file,group){
     pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
     const isPolicy = (group==='policy document');
-    const cap = isPolicy ? 8 : 10;        // claim docs get more page headroom (bills+reports); policy trimmed
-    const maxDim = isPolicy ? 1150 : 1850; // claim docs (bills) get higher detail for line-items
-    const q = isPolicy ? 0.58 : 0.66;
+    const cap = isPolicy ? 12 : 10;        // policy: capture coverage/co-pay/room-cap pages even if deeper in the doc
+    const maxDim = isPolicy ? 1000 : 1850; // policy is large-text tables → lower res is fine & keeps the whole policy small
+    const q = isPolicy ? 0.5 : 0.60;       // claim bills stay sharp for line-items; slightly lower q frees room for the policy
     const pages=Math.min(pdf.numPages,cap);
     for(let pn=1;pn<=pages;pn++){
       const page=await pdf.getPage(pn);
@@ -438,21 +438,25 @@ async function runAnalyzing(payload){
     const policySrc=payload.policy.map(f=>['policy document',f]);
     const claimFiles=[]; for(const [g,f] of claimSrc){ claimFiles.push(await fileToParts(f,g)); }
     const policyFiles=[]; for(const [g,f] of policySrc){ policyFiles.push(await fileToParts(f,g)); }
-    let parts=[]; let total=0; const MAXB=4200000;
+    let parts=[]; let total=0; const MAXB=4200000; const POLICY_RESERVE=1200000;
     // round-robin within a group: every file contributes its first page before any file adds extra pages
-    function addGroup(files){
+    function addGroup(files, budget){
       const maxLen=files.reduce((m,a)=>Math.max(m,a.length),0);
       for(let idx=0; idx<maxLen; idx++){
         for(const arr of files){
           if(idx>=arr.length) continue;
           const pt=arr[idx]; const sz=pt.data?pt.data.length:0;
-          if(total+sz>MAXB){ return; }
+          if(total+sz>budget){ return; }
           total+=sz; parts.push(pt);
         }
       }
     }
-    addGroup(claimFiles);   // bills + reports + discharge first — never dropped
-    addGroup(policyFiles);  // policy fills whatever budget remains
+    // Policy first, inside a reserved slice, so the coverage / co-pay / room-rent pages are
+    // never crowded out by a large claim bundle. The policy renders small, so this reserve
+    // costs the claim docs almost nothing.
+    addGroup(policyFiles, POLICY_RESERVE);
+    // Claim docs (bills + reports + discharge) fill the remaining budget, high-res, bills first.
+    addGroup(claimFiles, MAXB);
     if(!parts.length){ await minWait; showError('Couldn’t read these files.', 'Try clearer PDFs or photos.'); return; }
     const rel=(document.getElementById('relSelect')||{}).value||'';
     const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files:parts, relationship:rel})});
