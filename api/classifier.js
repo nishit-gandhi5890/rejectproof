@@ -10,18 +10,19 @@ const DICTIONARY = {
 
   "abbreviations": {
     "regn": "registration", "reg": "registration", "admn": "admission", "adm": "admission",
-    "inj": "injection", "disp": "disposable", "cons": "consumable", "consum": "consumable",
+    "dr": "doctor", "tab": "tablet", "tabs": "tablet", "inj": "injection", "disp": "disposable", "cons": "consumable", "consum": "consumable",
     "chg": "charges", "chgs": "charges", "chrg": "charges", "surg": "surgical",
     "misc": "miscellaneous", "cath": "catheter", "dressng": "dressing", "exam": "examination",
-    "qty": "", "nos": "", "pcs": "", "pkt": "", "ml": "", "mg": "", "gm": "", "unit": "", "set": ""
+    "qty": "", "nos": "", "pcs": "", "pkt": "", "ml": "", "mg": "", "gm": "", "unit": ""
   },
 
   "guardAlwaysPayable": [
     "room rent", "room charge", "bed charge", "icu", "ccu", "ot charge", "theatre charge", "ward charge",
-    "surgeon", "anaesthesia", "anesthesia", "anaesthetist", "consultant", "consultation", "doctor fee", "doctor visit", "visit charge",
+    "surgeon fee", "surgeon charge", "surgery charge", "operation charge", "anaesthesia", "anesthesia", "anaesthetist", "consultant", "consultation", "doctor fee", "doctor visit", "visit charge",
     "implant", "stent", "mesh", "plate", "screw", "prosthesis",
     "investigation", "laboratory", "pathology", "scan", "mri", "ct scan",
     "ecg", "echo", "usg", "ultrasound", "biopsy", "blood test", "histopathology", "culture",
+    "blood sugar", "rbs", "fbs", "ppbs", "hba1c", "glucometer", "glucometry", "doctor visit", "dr visit",
     "medicine", "pharmacy", "drug", "tablet", "capsule", "syrup", "ointment", "injection", "infusion",
     "oxygen charge", "physiotherapy", "dialysis", "chemotherapy", "nursing charge",
     "gst", "cgst", "sgst", "igst"
@@ -55,7 +56,6 @@ const DICTIONARY = {
     { "id": "urine_sputum", "status": "np", "keywords": ["urine container","urine bag","urometer","urine jug","kidney tray","sputum cup","ounce glass","pan can"] },
     { "id": "nursing_dietician", "status": "cond", "keywords": ["private nurse","special nursing","dietician charges","nutrition planning","diet charges"] },
     { "id": "kits", "status": "np", "keywords": ["delivery kit","orthokit","recovery kit","orthobundle","gynaec bundle","hiv kit","eye kit"] },
-    { "id": "glucometer_strips", "status": "np", "keywords": ["accu check","glucometer","glucometry","strips"] },
     { "id": "fees_referral_outstation", "status": "np", "keywords": ["referral doctor","outstation surgeon","outstation consultant","home visit charges"] },
     { "id": "xray_film", "status": "np", "keywords": ["x-ray film","xray film"] },
     { "id": "ambulance", "status": "cond", "note": "many policies cover ambulance up to a sub-limit", "keywords": ["ambulance","ambulance collar","ambulance equipment"] },
@@ -72,7 +72,7 @@ function normalize(text, abbrev){
   const s = String(text || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
   return s.split(/\s+/).filter(Boolean)
     .map(t => (t in abbrev) ? abbrev[t] : t)
-    .filter(t => t && !NOISE.has(t))
+    .filter(t => t.length >= 2 && !NOISE.has(t))
     .map(singularize)
     .join(' ');
 }
@@ -88,9 +88,9 @@ function lev(a, b){
   return d[m][n];
 }
 function fuzzyEqual(a, b){
+  if (a.length < 4 || b.length < 4) return false;     // never fuzzy-match short tokens (iv ~ ip, dr ~ dx)
   if (Math.abs(a.length - b.length) > 2) return false;
-  const dist = lev(a, b), maxLen = Math.max(a.length, b.length);
-  return dist <= 1 || (maxLen >= 6 && dist <= 2);
+  return lev(a, b) <= 1;   // only single-character typos (administration !~ administrative)
 }
 
 // ---------- prepare dictionary once ----------
@@ -128,7 +128,7 @@ function runDeductions(extract){
     let lineSum = 0;
     for (const li of bill.lineItems || []){
       const amt = Number(li.amount) || 0, tax = Number(li.taxOnLine) || 0;
-      lineSum += amt + tax; billTotal += amt + tax;
+      lineSum += amt + tax;
       const r = classifyLine(li.description);
       classified.push({ bill: bill.billName, description: li.description, amount: amt, status: r.status, via: r.via, id: r.id });
       if (r.status === 'np') { nonPayable += amt; }
@@ -139,8 +139,13 @@ function runDeductions(extract){
         assumptions.push(`We've included ${li.description} (${rupee(amt)}) in your estimate. Your insurer may deduct it, so your final amount could be lower than shown.`);
       }
     }
-    if (bill.printedTotal != null && Math.abs(lineSum - bill.printedTotal) > 5)
-      flags.push(`Bill "${bill.billName}" doesn't reconcile: lines ${rupee(lineSum)} vs printed ${rupee(bill.printedTotal)} — verify.`);
+    // Use the bill's NET printed total (after any discount) when available; else the line sum.
+    const netTotal = (bill.printedTotal != null) ? Number(bill.printedTotal) : lineSum;
+    billTotal += netTotal;
+    // Flag only when the lines fall SHORT of the printed total (a line may be missing).
+    // A line sum ABOVE the printed total just means a discount was applied — not an error.
+    if (bill.printedTotal != null && (bill.printedTotal - lineSum) > Math.max(5, bill.printedTotal * 0.01))
+      flags.push(`Bill "${bill.billName}": lines add to ${rupee(lineSum)} but the total says ${rupee(bill.printedTotal)} — a line may be missing, verify.`);
   }
   let roomExcess = 0;
   const rc = extract.roomCharge || {}, pol = extract.policy || {};

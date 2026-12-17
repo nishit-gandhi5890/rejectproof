@@ -97,7 +97,7 @@ export default async function handler(req, res) {
             hospital: data.hospital ?? null,
             coverage: Array.isArray(data.coverage) ? data.coverage : [],
             documents: Array.isArray(data.documents) ? data.documents : [],
-            amounts: buildAmounts(payout),
+            amounts: buildAmounts(payout, extract),
             payout,
             assumptions: result.assumptions,
             flags: result.flags,
@@ -123,21 +123,36 @@ export default async function handler(req, res) {
 function safe(s){ return String(s || '').slice(0, 600); }
 function rupee(n){ return '\u20B9' + Number(n || 0).toLocaleString('en-IN'); }
 
-function buildAmounts(payout){
+function buildAmounts(payout, extract){
   const a = [];
+  const rc = (extract && extract.roomCharge) || {}, pol = (extract && extract.policy) || {};
+
+  // Room rent — show the deduction if over cap, else confirm it was within the limit
   if (payout.otherDeductions > 0)
     a.push({ s:'warn', t:'Room rent above policy cap', amt: payout.otherDeductions, dir:'bad',
       p:`Your room charge is above the policy limit, so about ${rupee(payout.otherDeductions)} may be deducted.`,
       basis:'Policy room-rent cap', conf:'Estimate — verify with insurer' });
+  else if (rc.perDayAmount != null && pol.roomRentCapPerDay != null)
+    a.push({ s:'ok', t:'Room rent within limit', amt: null, dir:'ok',
+      p:`Your room was ${rupee(rc.perDayAmount)}/day, within your ${rupee(pol.roomRentCapPerDay)}/day limit — fully covered.`,
+      basis:'Policy room-rent cap', conf:'High confidence' });
+
+  // Non-payable items
   if (payout.nonPayable > 0)
     a.push({ s:'warn', t:'Non-payable / consumable items', amt: payout.nonPayable, dir:'bad',
       p:`About ${rupee(payout.nonPayable)} of consumable / non-medical items are usually not reimbursed.`,
       basis:'IRDAI non-payable list', conf:'Estimate — verify with insurer' });
+
+  // Co-pay — show the deduction if one applies, else confirm none applies
   if (payout.copayPercent){
     const admissible = payout.billTotal - payout.nonPayable - payout.otherDeductions;
     a.push({ s:'warn', t:`Co-pay ${payout.copayPercent}% applies`, amt: Math.round(admissible * payout.copayPercent / 100), dir:'bad',
       p:`A ${payout.copayPercent}% co-pay applies to the admissible amount.`,
       basis:'Policy co-pay clause', conf:'Estimate — verify with insurer' });
+  } else {
+    a.push({ s:'ok', t:'No co-pay', amt: null, dir:'ok',
+      p:`No co-pay applies to this claim.`,
+      basis:'Policy co-pay terms', conf:'High confidence' });
   }
   return a;
 }
