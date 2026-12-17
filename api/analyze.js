@@ -34,6 +34,10 @@ export default async function handler(req, res) {
   const files = Array.isArray(payload.files) ? payload.files : [];
   if (!files.length) { res.status(400).json({ error: 'No files provided' }); return; }
 
+  // Patient's relationship to the policyholder, chosen by the user in the UI.
+  // self | spouse | child | parent | parent_in_law   ('' = not selected yet)
+  const RELATIONSHIP = String(payload.relationship || '').trim().toLowerCase();
+
   const manifest = files.map((f, i) => `  ${i + 1}. (${f.group || 'document'}) ${f.name || 'file ' + (i + 1)}`).join('\n');
   const parts = [{ text: buildPrompt(manifest) }];
   for (const f of files) {
@@ -74,6 +78,19 @@ export default async function handler(req, res) {
             roomCharge: data.roomCharge || {},
             bills: Array.isArray(data.bills) ? data.bills : []
           };
+
+          // ---------- co-pay decided IN CODE from the user-stated relationship ----------
+          // The LLM only READS the co-pay RATES from the policy; it never decides whether
+          // a co-pay applies. The app knows the relationship (user picked it), so the
+          // decision is deterministic — same inputs, same co-pay, every time.
+          const isParent = RELATIONSHIP === 'parent' || RELATIONSHIP === 'parent_in_law' || RELATIONSHIP === 'parent-in-law';
+          const parentPct = extract.policy.copayParentPercent;
+          const allPct = extract.policy.copayAllPercent;
+          let copayPct = 0;
+          if (isParent && parentPct != null) copayPct = Number(parentPct);
+          else if (allPct != null) copayPct = Number(allPct);
+          extract.policy.copayPercent = copayPct;   // classifier.js does the arithmetic
+
           const result = runDeductions(extract);
 
           const nonPayableItems = result.classified
@@ -85,8 +102,9 @@ export default async function handler(req, res) {
             nonPayableItems,
             nonPayable: result.nonPayable,
             otherDeductions: result.roomExcess,
-            copayPercent: extract.policy.copayPercent != null ? extract.policy.copayPercent : null,
-            deductible: extract.policy.deductible != null ? extract.policy.deductible : 0
+            copayPercent: copayPct || null,
+            deductible: extract.policy.deductible != null ? extract.policy.deductible : 0,
+            relationship: RELATIONSHIP || null
           };
 
           const response = {
@@ -143,15 +161,21 @@ function buildAmounts(payout, extract){
       p:`About ${rupee(payout.nonPayable)} of consumable / non-medical items are usually not reimbursed.`,
       basis:'IRDAI non-payable list', conf:'Estimate — verify with insurer' });
 
-  // Co-pay — show the deduction if one applies, else confirm none applies
+  // Co-pay — decided from the patient's relationship (user-selected)
+  const relLabel = { self:'your own', spouse:'spouse', child:'child',
+                     parent:'parent', parent_in_law:'parent-in-law', 'parent-in-law':'parent-in-law' }[payout.relationship] || null;
   if (payout.copayPercent){
     const admissible = payout.billTotal - payout.nonPayable - payout.otherDeductions;
     a.push({ s:'warn', t:`Co-pay ${payout.copayPercent}% applies`, amt: Math.round(admissible * payout.copayPercent / 100), dir:'bad',
-      p:`A ${payout.copayPercent}% co-pay applies to the admissible amount.`,
+      p:`Because this is a ${relLabel || 'parent'} claim, your policy applies a ${payout.copayPercent}% co-pay to the admissible amount.`,
       basis:'Policy co-pay clause', conf:'Estimate — verify with insurer' });
+  } else if (!payout.relationship){
+    a.push({ s:'warn', t:'Tell us who the patient is', amt: null, dir:'bad',
+      p:`Select the patient's relationship (self, spouse, child or parent). Policies often add a co-pay for a parent's claim.`,
+      basis:'Policy co-pay terms', conf:'Needs your input' });
   } else {
     a.push({ s:'ok', t:'No co-pay', amt: null, dir:'ok',
-      p:`No co-pay applies to this claim.`,
+      p:`No co-pay applies to a ${relLabel || 'this'} claim under your policy.`,
       basis:'Policy co-pay terms', conf:'High confidence' });
   }
   return a;
@@ -165,7 +189,7 @@ You are given the patient's POLICY and CLAIM DOCUMENTS as attached files (PDFs a
 Return ONLY a JSON object matching exactly this schema:
 {"insured":string,"age":string,"insurer":string,"plan":string,"sumInsured":number|null,"admission":string,"discharge":string,"hospital":string,
 "coverage":[F],"documents":[F],
-"policy":{"roomRentCapPerDay":number|null,"copayPercent":number|null,"deductible":number|null},
+"policy":{"roomRentCapPerDay":number|null,"copayParentPercent":number|null,"copayAllPercent":number|null,"deductible":number|null},
 "roomCharge":{"perDayAmount":number|null,"daysCharged":number|null},
 "bills":[{"billName":string,"printedTotal":number|null,"lineItems":[{"description":string,"amount":number,"taxOnLine":number|null}]}]}
 where F = {"s":"ok"|"warn"|"bad","t":short title,"amt":number|null,"dir":"ok"|"bad","p":one plain sentence a layperson understands,"basis":the exact policy clause/section or bill line it is based on,"conf":"High confidence"|"Estimate — verify with insurer"}
@@ -188,7 +212,8 @@ coverage:
 
 EXTRACTION (the important part — read exactly, judge nothing):
 - policy.roomRentCapPerDay: the per-day room-rent limit stated in the policy (null if not stated).
-- policy.copayPercent: the co-pay percentage that applies to THIS claim, as a plain number e.g. 20 (null if genuinely none). A parent's claim often carries a parental co-pay.
+- policy.copayParentPercent: the co-pay % the policy states for a PARENT / PARENT-IN-LAW (or senior-citizen) claim — a plain number e.g. 20, or null if the policy states no parental co-pay. Read the RATE only; do NOT decide whether this patient is a parent — the app already knows the relationship.
+- policy.copayAllPercent: a co-pay % that applies to EVERY insured member regardless of relationship (e.g. a flat 10% on all claims), or null. If the only co-pay is for parents/seniors, leave this null.
 - policy.deductible: any fixed rupee deductible under the policy (null/0 if none).
 - roomCharge.perDayAmount: the per-day room/bed charge AS PRINTED on the bill (null if not visible).
 - roomCharge.daysCharged: the number of room days AS PRINTED on the bill (null if not visible).
