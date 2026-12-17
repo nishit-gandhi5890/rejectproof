@@ -211,8 +211,8 @@ coverage:
 - Inpatient hospitalisation needs >=24 hours admission (read admission & discharge date/time). A dependent parent on the policy is eligible. Is the treatment covered? Any waiting period — is it cleared or waived? Any exclusion? Cite the clause in "basis". Do not flag what you can't substantiate.
 
 EXTRACTION (the important part — read exactly, judge nothing):
-- policy.roomRentCapPerDay: the per-day room-rent limit stated in the policy (null if not stated).
-- policy.copayParentPercent: the co-pay % the policy states for a PARENT / PARENT-IN-LAW (or senior-citizen) claim — a plain number e.g. 20, or null if the policy states no parental co-pay. Read the RATE only; do NOT decide whether this patient is a parent — the app already knows the relationship.
+- policy.roomRentCapPerDay: the per-day room-rent limit from the policy's benefits table (e.g. "Room rent limit: INR 6,500 per day" -> 6500). Scan EVERY policy page — it is usually in a "what your policy covers" / benefits table. null only if truly absent.
+- policy.copayParentPercent: the co-pay % the policy states for a PARENT / PARENT-IN-LAW (or senior-citizen) claim — e.g. a line like "Parental co-pay: you bear 20% of the admissible claim for parents" -> 20. Scan EVERY policy page (usually a benefits / co-pay table or a parental-cover section). Read the RATE only; do NOT decide whether this patient is a parent — the app already knows the relationship. null only if the policy truly states no parental co-pay.
 - policy.copayAllPercent: a co-pay % that applies to EVERY insured member regardless of relationship (e.g. a flat 10% on all claims), or null. If the only co-pay is for parents/seniors, leave this null.
 - policy.deductible: any fixed rupee deductible under the policy (null/0 if none).
 - roomCharge.perDayAmount: the per-day room/bed charge AS PRINTED on the bill (null if not visible).
