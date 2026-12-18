@@ -323,8 +323,8 @@ function render(){
   const isCopay=f=>/co-?pay/i.test((f.t||'')+' '+(f.p||''));
   const amtOrdered=[...amt.filter(a=>!isCopay(a)), ...amt.filter(a=>isCopay(a))];
   const scoreCls=blockers>0?'bad':flags>0?'warn':'ok';
-  const headline=blockers>0?`Almost ready — ${blockers} ${blockers===1?'thing':'things'} to fix first`:flags>0?'Looks submittable — mind the likely deductions':'Looks ready to submit';
-  const sub=blockers>0?'Coverage looks handled. Fix the items below and you’re clear to submit.':flags>0?'No blockers found. Be ready for the deductions flagged below.':'No blockers or obvious deductions found.';
+  const headline=blockers>0?`Needs attention — ${blockers} ${blockers===1?'thing':'things'} to fix`:flags>0?'Looks submittable — mind the likely deductions':'Looks ready to submit';
+  const sub=blockers>0?`${blockers===1?'This is a':'These are'} likely rejection ${blockers===1?'reason':'reasons'}. Fix ${blockers===1?'it':'them'} below, then re-check before you submit.`:flags>0?'No blockers found. Be ready for the deductions flagged below.':'No blockers or obvious deductions found.';
   const band=claimSource==='you'?`<div class="srcband you">✓ Your uploaded claim</div>`:`<div class="srcband sample">◆ Sample claim — demo data</div>`;
   document.getElementById('summaryCard').innerHTML=`${band}
     <div class="top"><div class="score ${scoreCls}"><div><b>${blockers>0?blockers:(flags>0?flags:'✓')}</b><small>${blockers>0?'to fix':(flags>0?'to note':'ready')}</small></div></div>
