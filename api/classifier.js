@@ -42,7 +42,7 @@ const DICTIONARY = {
     { "id": "toiletries", "status": "np", "keywords": ["toothpaste","toothbrush","soap","comb","powder","slippers","leggings","hand wash","tissue","tissue paper","buds","moisturiser","oil charges","room freshener","eau-de-cologne","cosy towel","hair removal cream"] },
     { "id": "baby_items", "status": "np", "keywords": ["baby food","infant food","baby set","baby bottles","baby utilities","baby charges","cradle charges"] },
     { "id": "food_comfort", "status": "np", "keywords": ["food charges","mineral water","extra diet","guest services","barber","beauty services","blanket","warmer"] },
-    { "id": "attendant_laundry", "status": "np", "keywords": ["attendant charges","laundry","washing charges"] },
+    { "id": "attendant_laundry", "status": "np", "keywords": ["attendant charges","attendant food","attendant meal","attendant","bystander","laundry","washing charges"] },
     { "id": "registration_admin", "status": "np", "keywords": ["registration","admission charges","admission kit","file opening","documentation charges","administrative","preparation charges","discharge procedure"] },
     { "id": "records_certificates", "status": "np", "keywords": ["medical records","medical certificate","birth certificate","certificate charges","mlc","medico legal","daily chart","diabetic chart","photocopies","prescription on discharge"] },
     { "id": "misc_admin_charges", "status": "np", "keywords": ["courier","conveyance","telephone","email","internet","entrance pass","visitors pass","incidental","miscellaneous","surcharges","maintenance charges"] },
@@ -60,7 +60,8 @@ const DICTIONARY = {
     { "id": "xray_film", "status": "np", "keywords": ["x-ray film","xray film"] },
     { "id": "ambulance", "status": "cond", "note": "many policies cover ambulance up to a sub-limit", "keywords": ["ambulance","ambulance collar","ambulance equipment"] },
     { "id": "vaccination", "status": "cond", "note": "some vaccines are payable", "keywords": ["vaccination charges","vaccine"] },
-    { "id": "misc_brands", "status": "np", "keywords": ["sofnet","softovac","stockings","ahd","trolly cover"] }
+    { "id": "misc_brands", "status": "np", "keywords": ["sofnet","softovac","stockings","ahd","trolly cover"] },
+    { "id": "consumables_bundle", "status": "cond", "note": "a bundled consumables line mixes payable and non-payable items — ask the hospital for an itemised break-up and confirm the split with your insurer", "keywords": ["consumable","disposable","surgical consumable","consumable charges","disposable item","sundry","sundries"] }
   ]
 };
 
