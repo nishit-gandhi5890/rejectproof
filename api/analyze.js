@@ -173,6 +173,7 @@ export default async function handler(req, res) {
             hospital: data.hospital ?? null,
             coverage,
             documents,
+            unrecognizedFiles: Array.isArray(data.unrecognizedFiles) ? data.unrecognizedFiles.filter(f => f && f.name) : [],
             amounts: buildAmounts(payout, extract),
             payout,
             assumptions: result.assumptions,
@@ -265,7 +266,7 @@ You are given the patient's POLICY and CLAIM DOCUMENTS as attached files (PDFs a
 
 Return ONLY a JSON object matching exactly this schema:
 {"insured":string,"age":string,"insurer":string,"plan":string,"sumInsured":number|null,"admission":string,"discharge":string,"hospital":string,
-"coverage":[F],"documents":[F],"investigations":[{"name":string,"reportAttached":boolean}],
+"coverage":[F],"documents":[F],"investigations":[{"name":string,"reportAttached":boolean}],"unrecognizedFiles":[{"name":string,"reason":string}],
 "policy":{"roomRentCapPerDay":number|null,"copayParentPercent":number|null,"copayAllPercent":number|null,"deductible":number|null,"policyStartDate":string|null,"policyEndDate":string|null},
 "roomCharge":{"perDayAmount":number|null,"daysCharged":number|null},
 "bills":[{"billName":string,"printedTotal":number|null,"lineItems":[{"description":string,"amount":number,"taxOnLine":number|null}]}]}
@@ -288,6 +289,11 @@ investigations (EVERY test that produces its own report — this list MUST be co
 - List EVERY diagnostic test, scan or investigation charged on ANY bill: imaging (X-ray, USG, CT, MRI, 2D echo, mammography, PET, angiography…), cardiac (ECG, TMT, Holter…), neuro (EEG, NCV, EMG), pulmonary (PFT), endoscopy/colonoscopy, and every biopsy / histopathology / cytology / culture. "name" = the test as printed. You MAY group routine blood/biochemistry panels into a single entry named "Blood/lab tests".
 - EXCLUDE consumables/materials (e.g. "ECG electrodes", "X-ray film"), medicines, room/bed charges, surgeon/OT/anaesthesia/admission/registration fees, AND the main surgical or therapeutic procedure itself and its parts (e.g. the operation, PEG tube placement, or an endoscopy/gastroscopy performed to carry out that procedure) — those live in the discharge summary / operative notes, not a separate test report. List ONLY diagnostic tests whose own report (readings/findings/impression) would be a separate document.
 - reportAttached = true if ANY page in ANY attached file shows that test's result — its readings, findings, impression, or a radiologist's / pathologist's report — even briefly or bundled with other results. Reports are often grouped in one PDF, so check EVERY page of EVERY file before deciding. Mark false ONLY if, after checking every page, there is genuinely no such page. When in doubt, prefer true (a page may be the report even if the heading differs).
+
+unrecognizedFiles (anything that is NOT part of a health claim):
+- A valid bundle contains only: an insurance policy, hospital/pharmacy bills, a discharge summary, investigation / lab / imaging reports, prescriptions, a claim form, and KYC / photo ID.
+- If an attached file is CLEARLY none of these — e.g. a selfie or personal photo, a bank statement, a random unrelated document, a blank or unreadable page, or anything not about this hospitalisation — list it: "name" = the file name shown above, "reason" = one short plain reason.
+- Only list a file you are confident does not belong. When unsure, treat it as valid and do NOT list it. If every file belongs, return [].
 
 coverage:
 - Inpatient hospitalisation needs >=24 hours admission (read admission & discharge date/time). A dependent parent on the policy is eligible. Is the treatment covered? Any waiting period — is it cleared or waived? Any exclusion? Cite the clause in "basis". Do not flag what you can't substantiate.
