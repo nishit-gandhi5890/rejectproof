@@ -107,13 +107,29 @@ export default async function handler(req, res) {
             relationship: RELATIONSHIP || null
           };
 
+          // ---------- policy active-period check, IN CODE ----------
+          // The LLM only read the dates; code decides if the treatment date is inside the policy period.
+          const coverage = Array.isArray(data.coverage) ? data.coverage : [];
+          const admDate = parseDMY(data.admission);
+          const polStart = parseDMY(extract.policy.policyStartDate);
+          const polEnd = parseDMY(extract.policy.policyEndDate);
+          if (admDate && polEnd && admDate > polEnd) {
+            coverage.unshift({ s:'bad', t:'Policy not active on treatment date', amt:null, dir:'bad',
+              p:`The hospitalisation date (${data.admission}) is after the policy end date (${extract.policy.policyEndDate}). An expired policy is a common rejection reason — confirm the policy was active for this admission.`,
+              basis:'Policy period vs admission date', conf:'High confidence' });
+          } else if (admDate && polStart && admDate < polStart) {
+            coverage.unshift({ s:'bad', t:'Policy not yet active on treatment date', amt:null, dir:'bad',
+              p:`The hospitalisation date (${data.admission}) is before the policy start date (${extract.policy.policyStartDate}).`,
+              basis:'Policy period vs admission date', conf:'High confidence' });
+          }
+
           const response = {
             insured: data.insured ?? null, age: data.age ?? null,
             insurer: data.insurer ?? null, plan: data.plan ?? null,
             sumInsured: data.sumInsured ?? null,
             admission: data.admission ?? null, discharge: data.discharge ?? null,
             hospital: data.hospital ?? null,
-            coverage: Array.isArray(data.coverage) ? data.coverage : [],
+            coverage,
             documents: Array.isArray(data.documents) ? data.documents : [],
             amounts: buildAmounts(payout, extract),
             payout,
@@ -139,6 +155,15 @@ export default async function handler(req, res) {
 }
 
 function safe(s){ return String(s || '').slice(0, 600); }
+// Parse a date printed as DD-MM-YYYY or DD/MM/YYYY (time suffix ignored). Returns a Date, or null if unclear.
+function parseDMY(s){
+  const m = String(s || '').match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);
+  if (!m) return null;
+  let d = +m[1], mo = +m[2]; let y = +m[3]; if (y < 100) y += 2000;
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(y, mo - 1, d);
+  return isNaN(dt.getTime()) ? null : dt;
+}
 function rupee(n){ return '\u20B9' + Number(n || 0).toLocaleString('en-IN'); }
 
 function buildAmounts(payout, extract){
@@ -189,7 +214,7 @@ You are given the patient's POLICY and CLAIM DOCUMENTS as attached files (PDFs a
 Return ONLY a JSON object matching exactly this schema:
 {"insured":string,"age":string,"insurer":string,"plan":string,"sumInsured":number|null,"admission":string,"discharge":string,"hospital":string,
 "coverage":[F],"documents":[F],
-"policy":{"roomRentCapPerDay":number|null,"copayParentPercent":number|null,"copayAllPercent":number|null,"deductible":number|null},
+"policy":{"roomRentCapPerDay":number|null,"copayParentPercent":number|null,"copayAllPercent":number|null,"deductible":number|null,"policyStartDate":string|null,"policyEndDate":string|null},
 "roomCharge":{"perDayAmount":number|null,"daysCharged":number|null},
 "bills":[{"billName":string,"printedTotal":number|null,"lineItems":[{"description":string,"amount":number,"taxOnLine":number|null}]}]}
 where F = {"s":"ok"|"warn"|"bad","t":short title,"amt":number|null,"dir":"ok"|"bad","p":one plain sentence a layperson understands,"basis":the exact policy clause/section or bill line it is based on,"conf":"High confidence"|"Estimate — verify with insurer"}
@@ -214,6 +239,7 @@ EXTRACTION (the important part — read exactly, judge nothing):
 - policy.roomRentCapPerDay: the per-day room-rent limit from the policy's benefits table (e.g. "Room rent limit: INR 6,500 per day" -> 6500). Scan EVERY policy page — it is usually in a "what your policy covers" / benefits table. null only if truly absent.
 - policy.copayParentPercent: the co-pay % the policy states for a PARENT / PARENT-IN-LAW (or senior-citizen) claim — e.g. a line like "Parental co-pay: you bear 20% of the admissible claim for parents" -> 20. Scan EVERY policy page (usually a benefits / co-pay table or a parental-cover section). Read the RATE only; do NOT decide whether this patient is a parent — the app already knows the relationship. null only if the policy truly states no parental co-pay.
 - policy.copayAllPercent: a co-pay % that applies to EVERY insured member regardless of relationship (e.g. a flat 10% on all claims), or null. If the only co-pay is for parents/seniors, leave this null.
+- policy.policyStartDate / policy.policyEndDate: the policy period — coverage start date and end/expiry date — exactly as printed (e.g. "01-04-2026", "31-03-2027"). null if not shown. Read the dates only; do NOT judge whether the policy is active — the app checks that.
 - policy.deductible: any fixed rupee deductible under the policy (null/0 if none).
 - roomCharge.perDayAmount: the per-day room/bed charge AS PRINTED on the bill (null if not visible).
 - roomCharge.daysCharged: the number of room days AS PRINTED on the bill (null if not visible).
