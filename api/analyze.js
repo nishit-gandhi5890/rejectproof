@@ -155,14 +155,24 @@ export default async function handler(req, res) {
 }
 
 function safe(s){ return String(s || '').slice(0, 600); }
-// Parse a date printed as DD-MM-YYYY or DD/MM/YYYY (time suffix ignored). Returns a Date, or null if unclear.
+// Parse a date in the formats Indian policies actually print:
+// 31-10-2026, 31/10/2026, 2026-10-31 (ISO), 01-Apr-2026, 1 April 2026, April 1 2026.
+// Time suffixes are ignored. Returns a Date, or null if it can't read it confidently.
 function parseDMY(s){
-  const m = String(s || '').match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);
-  if (!m) return null;
-  let d = +m[1], mo = +m[2]; let y = +m[3]; if (y < 100) y += 2000;
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  const dt = new Date(y, mo - 1, d);
-  return isNaN(dt.getTime()) ? null : dt;
+  s = String(s || '').trim();
+  if (!s) return null;
+  const MONTHS = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+  const mk = (y, mo, d) => { if (mo < 0 || mo > 11 || d < 1 || d > 31) return null; const dt = new Date(y, mo, d); return isNaN(dt.getTime()) ? null : dt; };
+  let m;
+  // ISO first: YYYY-MM-DD (so 2026-04-01 isn't misread as a day-first date)
+  if ((m = s.match(/\b(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/))) return mk(+m[1], +m[2] - 1, +m[3]);
+  // Numeric day-first: DD-MM-YYYY / DD/MM/YYYY
+  if ((m = s.match(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})\b/))) { let y = +m[3]; if (y < 100) y += 2000; if (+m[2] >= 1 && +m[2] <= 12) return mk(y, +m[2] - 1, +m[1]); }
+  // Month name day-first: 01-Apr-2026 / 1 April 2026
+  if ((m = s.match(/\b(\d{1,2})[\s\-.]+([A-Za-z]{3,9})[\s\-.,]+(\d{4})\b/))) { const mo = MONTHS[m[2].slice(0,3).toLowerCase()]; if (mo != null) return mk(+m[3], mo, +m[1]); }
+  // Month name first: April 1, 2026 / Apr 1 2026
+  if ((m = s.match(/\b([A-Za-z]{3,9})[\s\-.]+(\d{1,2})[\s\-.,]+(\d{4})\b/))) { const mo = MONTHS[m[1].slice(0,3).toLowerCase()]; if (mo != null) return mk(+m[3], mo, +m[2]); }
+  return null;
 }
 function rupee(n){ return '\u20B9' + Number(n || 0).toLocaleString('en-IN'); }
 
