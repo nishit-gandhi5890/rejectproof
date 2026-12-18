@@ -403,7 +403,7 @@ async function fileToParts(file,group){
     pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
     const isPolicy = (group==='policy document');
-    const cap = isPolicy ? 12 : 10;        // policy: capture coverage/co-pay/room-cap pages even if deeper in the doc
+    const cap = isPolicy ? 5 : 10;         // policy: first 5 pages — coverage/co-pay/room-cap tables live here; keeps the model fast
     const maxDim = isPolicy ? 1000 : 1850; // policy is large-text tables → lower res is fine & keeps the whole policy small
     const q = isPolicy ? 0.5 : 0.60;       // claim bills stay sharp for line-items; slightly lower q frees room for the policy
     const pages=Math.min(pdf.numPages,cap);
@@ -459,7 +459,14 @@ async function runAnalyzing(payload){
     addGroup(claimFiles, MAXB);
     if(!parts.length){ await minWait; showError('Couldn’t read these files.', 'Try clearer PDFs or photos.'); return; }
     const rel=(document.getElementById('relSelect')||{}).value||'';
-    const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files:parts, relationship:rel})});
+    const reqBody=JSON.stringify({files:parts, relationship:rel});
+    // One automatic retry if the connection drops mid-request ("Failed to fetch").
+    // The server caches the document content, so the retry runs faster and cheaper.
+    let r;
+    for(let attempt=0;;attempt++){
+      try{ r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:reqBody}); break; }
+      catch(err){ if(attempt>=1) throw err; await new Promise(res=>setTimeout(res,1500)); }
+    }
     const out=await r.json().catch(()=>null);
     await minWait;
     if(!r.ok){ showError('The analysis service returned an error.', (out&&(out.detail||out.error))||('HTTP '+r.status)); return; }
