@@ -134,9 +134,9 @@ export default async function handler(req, res) {
           // (a) Model says these tests are billed but their report is NOT attached -> surface as missing.
           const missing = inv.filter(x => x && x.name && x.reportAttached === false).map(x => String(x.name).trim()).filter(Boolean);
           if (missing.length) {
-            documents.push({ s:'bad', t:'Report missing for a billed test', amt:null, dir:'bad',
-              p:`The bill charges for ${missing.join(', ')}, but no report for it was found in the attached files — attach each test's report before submitting.`,
-              basis:'Bill vs attached reports', conf:'High confidence' });
+            documents.push({ s:'warn', t:'Confirm these reports are attached', amt:null, dir:'bad',
+              p:`We couldn't locate the report for ${missing.join(', ')} in the attached files — please confirm each is attached. It may be there but we couldn't match it, so check before submitting.`,
+              basis:'Bill vs attached reports', conf:'Needs your check' });
           }
 
           // (b) Fallback only if the model listed no investigations at all: keyword-scan the bill lines
@@ -287,7 +287,7 @@ documents (completeness check):
 investigations (EVERY test that produces its own report — this list MUST be complete; the app relies on it):
 - List EVERY diagnostic test, scan or investigation charged on ANY bill: imaging (X-ray, USG, CT, MRI, 2D echo, mammography, PET, angiography…), cardiac (ECG, TMT, Holter…), neuro (EEG, NCV, EMG), pulmonary (PFT), endoscopy/colonoscopy, and every biopsy / histopathology / cytology / culture. "name" = the test as printed. You MAY group routine blood/biochemistry panels into a single entry named "Blood/lab tests".
 - EXCLUDE consumables/materials (e.g. "ECG electrodes", "X-ray film"), medicines, room/bed charges, surgeon/OT/anaesthesia/admission/registration fees, AND the main surgical or therapeutic procedure itself and its parts (e.g. the operation, PEG tube placement, or an endoscopy/gastroscopy performed to carry out that procedure) — those live in the discharge summary / operative notes, not a separate test report. List ONLY diagnostic tests whose own report (readings/findings/impression) would be a separate document.
-- reportAttached = true ONLY if a page with that test's readings / findings / impression is present in the attached files; otherwise false.
+- reportAttached = true if ANY page in ANY attached file shows that test's result — its readings, findings, impression, or a radiologist's / pathologist's report — even briefly or bundled with other results. Reports are often grouped in one PDF, so check EVERY page of EVERY file before deciding. Mark false ONLY if, after checking every page, there is genuinely no such page. When in doubt, prefer true (a page may be the report even if the heading differs).
 
 coverage:
 - Inpatient hospitalisation needs >=24 hours admission (read admission & discharge date/time). A dependent parent on the policy is eligible. Is the treatment covered? Any waiting period — is it cleared or waived? Any exclusion? Cite the clause in "basis". Do not flag what you can't substantiate.
