@@ -282,11 +282,11 @@ YOUR JOB IS TO READ AND TRANSCRIBE — NOT TO JUDGE MONEY.
 documents (completeness check):
 - Go through the standard reimbursement set ONE BY ONE and return a finding for each: (1) signed claim form, (2) photo ID / KYC, (3) discharge summary, (4) final hospital bill(s) with break-up, (5) pharmacy bills / prescription, (6) investigation & lab reports, (7) hospital registration certificate.
 - For each, mark s:"ok" if ANY attached file is that document (judge by content, else filename); mark s:"bad" (missing) only if NONE of the attached files is that document.
-- Also flag a specific report s:"bad" ONLY when a bill explicitly charges for a named test AND, after scanning EVERY page of EVERY file, that report is genuinely nowhere to be found. A page showing the test name with readings/findings/impression IS that report — mark s:"ok".
+- Do NOT add per-test "report missing" entries in documents — the investigations list below handles charged tests, and the app surfaces any missing report from it. Avoid duplicating.
 
 investigations (EVERY test that produces its own report — this list MUST be complete; the app relies on it):
 - List EVERY diagnostic test, scan or investigation charged on ANY bill: imaging (X-ray, USG, CT, MRI, 2D echo, mammography, PET, angiography…), cardiac (ECG, TMT, Holter…), neuro (EEG, NCV, EMG), pulmonary (PFT), endoscopy/colonoscopy, and every biopsy / histopathology / cytology / culture. "name" = the test as printed. You MAY group routine blood/biochemistry panels into a single entry named "Blood/lab tests".
-- EXCLUDE consumables/materials (e.g. "ECG electrodes", "X-ray film"), medicines, room/bed charges, surgeon/OT/anaesthesia fees and registration — only tests that generate a report.
+- EXCLUDE consumables/materials (e.g. "ECG electrodes", "X-ray film"), medicines, room/bed charges, surgeon/OT/anaesthesia/admission/registration fees, AND the main surgical or therapeutic procedure itself and its parts (e.g. the operation, PEG tube placement, or an endoscopy/gastroscopy performed to carry out that procedure) — those live in the discharge summary / operative notes, not a separate test report. List ONLY diagnostic tests whose own report (readings/findings/impression) would be a separate document.
 - reportAttached = true ONLY if a page with that test's readings / findings / impression is present in the attached files; otherwise false.
 
 coverage:
