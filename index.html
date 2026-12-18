@@ -273,6 +273,23 @@ function findingHTML(f){
 }
 function render(){
   const docs=claim.documents||[], cov=claim.coverage||[], amt=claim.amounts||[];
+  // ---- invalid upload: a file isn't a claim document -> show ONLY the error, hide all results ----
+  const badFiles=Array.isArray(claim.unrecognizedFiles)?claim.unrecognizedFiles.filter(f=>f&&f.name):[];
+  if(badFiles.length){
+    const band=claimSource==='you'?`<div class="srcband you">✓ Your uploaded claim</div>`:`<div class="srcband sample">◆ Sample claim — demo data</div>`;
+    document.getElementById('summaryCard').innerHTML=`${band}
+      <div style="padding:20px 16px;display:flex;gap:14px;align-items:center">
+        <div style="flex:none;width:52px;height:52px;border-radius:14px;background:var(--bad-soft);color:var(--bad);display:flex;align-items:center;justify-content:center;font:800 26px/1 var(--display,sans-serif)">!</div>
+        <div>
+          <div style="font:800 19px/1.2 var(--display,sans-serif);color:var(--ink)">This doesn’t look like a claim</div>
+          <div style="color:var(--muted);font-size:13.5px;margin-top:5px;line-height:1.45">One or more files aren’t claim documents. Remove them and check again.</div>
+        </div>
+      </div>`;
+    const fc=document.getElementById('fixCard'); if(fc) fc.hidden=true;
+    ['sec-cov','sec-doc','sec-amt'].forEach(id=>{ const el=document.getElementById(id); if(el) el.innerHTML=''; });
+    document.getElementById('disclaimer').textContent='';
+    return;
+  }
   const blockers=docs.filter(d=>d.s==='bad').length, flags=amt.filter(a=>a.s==='warn').length;
   // ---- payout: AI returns the numbers, the app does the math (reliable) ----
   const P = claim.payout || {};
