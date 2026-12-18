@@ -123,6 +123,48 @@ export default async function handler(req, res) {
               basis:'Policy period vs admission date', conf:'High confidence' });
           }
 
+          // ---------- diagnostic reports: the MODEL identifies, CODE verifies & always surfaces ----------
+          // Recognising which lines are report-bearing tests is open-ended medical knowledge, so the
+          // MODEL lists every investigation it sees charged and whether each report is attached. CODE
+          // then reliably turns that into findings every run — and falls back to a keyword scan of the
+          // bill lines only if the model returned nothing, so the check is never silently skipped.
+          const documents = Array.isArray(data.documents) ? data.documents : [];
+          const inv = Array.isArray(data.investigations) ? data.investigations : [];
+
+          // (a) Model says these tests are billed but their report is NOT attached -> surface as missing.
+          const missing = inv.filter(x => x && x.name && x.reportAttached === false).map(x => String(x.name).trim()).filter(Boolean);
+          if (missing.length) {
+            documents.push({ s:'bad', t:'Report missing for a billed test', amt:null, dir:'bad',
+              p:`The bill charges for ${missing.join(', ')}, but no report for it was found in the attached files — attach each test's report before submitting.`,
+              basis:'Bill vs attached reports', conf:'High confidence' });
+          }
+
+          // (b) Fallback only if the model listed no investigations at all: keyword-scan the bill lines
+          //     for the common report-bearing tests, skipping consumables (e.g. "ECG electrodes").
+          if (inv.length === 0) {
+            const REPORT_TESTS = [
+              { re: /\bx[\s-]?ray\b/i, label:'X-ray' }, { re: /\becho|echocardio/i, label:'2D Echo' },
+              { re: /\bu\.?s\.?g\b|ultrasound|sonograph|doppler/i, label:'Ultrasound / USG' },
+              { re: /\bct\b|cect/i, label:'CT scan' }, { re: /\bmri\b/i, label:'MRI' },
+              { re: /biopsy|histopath|cytolog|\bf\.?n\.?a\.?c\b/i, label:'Biopsy / Histopathology' },
+              { re: /mammograph|mammogram/i, label:'Mammography' }, { re: /\bpet[\s-]*ct\b|\bpet\s*scan\b/i, label:'PET scan' },
+              { re: /angiograph|angiogram/i, label:'Angiography' }, { re: /\be\.?c\.?g\b|\bekg\b/i, label:'ECG' },
+              { re: /\be\.?e\.?g\b/i, label:'EEG' }, { re: /\bt\.?m\.?t\b|treadmill|stress test/i, label:'TMT / Stress test' }
+            ];
+            const CONSUMABLE = /electrode|glove|\bkit\b|\bset\b|cannula|syringe|needle|\bpad\b|gown|\bmug\b|lancet|swab|tegaderm|wipe|\bline\b|strip|catheter|\btube\b|mask|film|\bgel\b|paper/i;
+            const found = new Set();
+            for (const bill of (extract.bills || [])) for (const li of (bill.lineItems || [])) {
+              const desc = String(li.description || '');
+              if (!(Number(li.amount) > 0) || CONSUMABLE.test(desc)) continue;
+              for (const t of REPORT_TESTS) if (t.re.test(desc)) found.add(t.label);
+            }
+            if (found.size) {
+              documents.push({ s:'warn', t:'Confirm diagnostic reports are attached', amt:null, dir:'bad',
+                p:`The bill charges for ${Array.from(found).join(', ')} — make sure each test's report is attached.`,
+                basis:'Bill line items', conf:'Needs your check' });
+            }
+          }
+
           const response = {
             insured: data.insured ?? null, age: data.age ?? null,
             insurer: data.insurer ?? null, plan: data.plan ?? null,
@@ -130,7 +172,7 @@ export default async function handler(req, res) {
             admission: data.admission ?? null, discharge: data.discharge ?? null,
             hospital: data.hospital ?? null,
             coverage,
-            documents: Array.isArray(data.documents) ? data.documents : [],
+            documents,
             amounts: buildAmounts(payout, extract),
             payout,
             assumptions: result.assumptions,
@@ -223,7 +265,7 @@ You are given the patient's POLICY and CLAIM DOCUMENTS as attached files (PDFs a
 
 Return ONLY a JSON object matching exactly this schema:
 {"insured":string,"age":string,"insurer":string,"plan":string,"sumInsured":number|null,"admission":string,"discharge":string,"hospital":string,
-"coverage":[F],"documents":[F],
+"coverage":[F],"documents":[F],"investigations":[{"name":string,"reportAttached":boolean}],
 "policy":{"roomRentCapPerDay":number|null,"copayParentPercent":number|null,"copayAllPercent":number|null,"deductible":number|null,"policyStartDate":string|null,"policyEndDate":string|null},
 "roomCharge":{"perDayAmount":number|null,"daysCharged":number|null},
 "bills":[{"billName":string,"printedTotal":number|null,"lineItems":[{"description":string,"amount":number,"taxOnLine":number|null}]}]}
@@ -241,6 +283,11 @@ documents (completeness check):
 - Go through the standard reimbursement set ONE BY ONE and return a finding for each: (1) signed claim form, (2) photo ID / KYC, (3) discharge summary, (4) final hospital bill(s) with break-up, (5) pharmacy bills / prescription, (6) investigation & lab reports, (7) hospital registration certificate.
 - For each, mark s:"ok" if ANY attached file is that document (judge by content, else filename); mark s:"bad" (missing) only if NONE of the attached files is that document.
 - Also flag a specific report s:"bad" ONLY when a bill explicitly charges for a named test AND, after scanning EVERY page of EVERY file, that report is genuinely nowhere to be found. A page showing the test name with readings/findings/impression IS that report — mark s:"ok".
+
+investigations (EVERY test that produces its own report — this list MUST be complete; the app relies on it):
+- List EVERY diagnostic test, scan or investigation charged on ANY bill: imaging (X-ray, USG, CT, MRI, 2D echo, mammography, PET, angiography…), cardiac (ECG, TMT, Holter…), neuro (EEG, NCV, EMG), pulmonary (PFT), endoscopy/colonoscopy, and every biopsy / histopathology / cytology / culture. "name" = the test as printed. You MAY group routine blood/biochemistry panels into a single entry named "Blood/lab tests".
+- EXCLUDE consumables/materials (e.g. "ECG electrodes", "X-ray film"), medicines, room/bed charges, surgeon/OT/anaesthesia fees and registration — only tests that generate a report.
+- reportAttached = true ONLY if a page with that test's readings / findings / impression is present in the attached files; otherwise false.
 
 coverage:
 - Inpatient hospitalisation needs >=24 hours admission (read admission & discharge date/time). A dependent parent on the policy is eligible. Is the treatment covered? Any waiting period — is it cleared or waived? Any exclusion? Cite the clause in "basis". Do not flag what you can't substantiate.
