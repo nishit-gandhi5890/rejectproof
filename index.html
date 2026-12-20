@@ -485,9 +485,15 @@ async function runAnalyzing(payload){
       try{ r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:reqBody}); break; }
       catch(err){ if(attempt>=1) throw err; await new Promise(res=>setTimeout(res,1500)); }
     }
-    const out=await r.json().catch(()=>null);
+    // The server streams whitespace "heartbeats" to keep the connection alive while the
+    // model thinks, then sends the JSON. Read the whole body as text and parse it (JSON
+    // ignores the leading whitespace). Status is always 200 now, so a server-side problem
+    // comes back as { error, detail } in the body rather than an HTTP error code.
+    const bodyText=await r.text().catch(()=>'');
+    let out=null; try{ out=JSON.parse(bodyText); }catch(e){ out=null; }
     await minWait;
     if(!r.ok){ showError('The analysis service returned an error.', (out&&(out.detail||out.error))||('HTTP '+r.status)); return; }
+    if(out&&out.error){ showError('The analysis service returned an error.', out.detail||out.error); return; }
     if(!out||(!out.coverage&&!out.documents&&!out.amounts)){ showError('The analysis returned no result.', 'Try again, or check your API key / server logs.'); return; }
     out.coverage=out.coverage||[]; out.documents=out.documents||[]; out.amounts=out.amounts||[];
     out._hasPolicy = payload.policy.length>0; out._hasDocs = payload.docs.length>0;
