@@ -45,13 +45,31 @@ export default async function handler(req, res) {
     parts.push({ text: `\n--- FILE: ${f.name} (${f.group}) ---` });
     parts.push({ inlineData: { mimeType: f.mimeType || 'application/pdf', data: f.data } });
   }
+  // The model thinks freely — no thinking cap. The heartbeat (below) keeps the
+  // connection alive during a long reply, so there's no need to cut the model's
+  // thinking short, and no env variable to configure.
+  const genConfig = { temperature: 0, responseMimeType: 'application/json' };  // temp 0 = steadier extraction
   const body = {
     contents: [{ role: 'user', parts }],
-    generationConfig: { temperature: 0, responseMimeType: 'application/json' }  // temp 0 = steadier extraction
+    generationConfig: genConfig
   };
 
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   let last = { status: 0, raw: '' };
+
+  // Keep the connection alive while the (slow) model thinks. We commit a 200 and
+  // stream a whitespace "heartbeat" every few seconds so no proxy or mobile network
+  // drops the reply before the real answer lands. JSON ignores leading whitespace,
+  // so the body still parses cleanly on the client. Because the status is already
+  // 200, errors are reported in the JSON body as { error, detail } and the client
+  // checks for that instead of the HTTP status.
+  res.writeHead(200, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache, no-transform',
+    'X-Accel-Buffering': 'no'      // ask proxies not to buffer, so heartbeats get through
+  });
+  const heartbeat = setInterval(() => { try { res.write(' '); } catch (e) {} }, 5000);
+  const send = (obj) => { clearInterval(heartbeat); try { res.write(JSON.stringify(obj)); } catch (e) {} res.end(); };
 
   for (const model of MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -180,7 +198,7 @@ export default async function handler(req, res) {
             flags: result.flags,
             _model: model
           };
-          res.status(200).json(response);
+          send(response);
           return;
         } catch (e) { last = { status: 502, raw: 'Could not parse analysis: ' + String(e && e.message) }; break; }
       }
@@ -192,9 +210,9 @@ export default async function handler(req, res) {
   }
 
   const tried = MODELS.join(' , ');
-  if (last.status === 429) res.status(502).json({ error: 'Free-tier limit reached', detail: 'Rate limit hit on: ' + tried + '. Wait a bit, or set GEMINI_MODEL / GEMINI_MODEL_BACKUP to a different model.' });
-  else if (last.status === 503) res.status(502).json({ error: 'The AI is busy right now', detail: 'Model overloaded (' + tried + '). Wait a minute and try again.' });
-  else res.status(502).json({ error: 'Analysis failed', detail: 'Models tried: ' + tried + '. ' + safe(last.raw) });
+  if (last.status === 429) send({ error: 'Free-tier limit reached', detail: 'Rate limit hit on: ' + tried + '. Wait a bit, or set GEMINI_MODEL / GEMINI_MODEL_BACKUP to a different model.' });
+  else if (last.status === 503) send({ error: 'The AI is busy right now', detail: 'Model overloaded (' + tried + '). Wait a minute and try again.' });
+  else send({ error: 'Analysis failed', detail: 'Models tried: ' + tried + '. ' + safe(last.raw) });
 }
 
 function safe(s){ return String(s || '').slice(0, 600); }
