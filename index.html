@@ -414,16 +414,35 @@ async function shrinkToJpeg(blob, maxDim=1600, q=0.66){
   c.getContext('2d').drawImage(bmp,0,0,w,h);
   return await new Promise(r=>c.toBlob(r,'image/jpeg',q));
 }
-// Compress each document into sharp page-images in the browser, so many files fit under the upload limit.
+// Send each document to the model AS-IS — original quality, every page, nothing re-rendered.
+// A PDF goes up as one file (all its pages), so no page is ever dropped and nothing is
+// re-compressed. The upload-size guard in runAnalyzing() enforces the transfer limit.
 async function fileToParts(file,group){
+  const type=file.type||'';
+  const isPdf = type==='application/pdf' || /\.pdf$/i.test(file.name);
+  if(isPdf){
+    return [{name:file.name, mimeType:'application/pdf', group, data:await blobToB64(file)}];
+  }
+  if(type.startsWith('image/')){
+    // Keep the photo's full resolution; only normalise the format to JPEG (covers HEIC/PNG
+    // so the model always accepts it) at high quality — no downscaling, no quality loss.
+    const blob=await shrinkToJpeg(file, 100000, 0.92);
+    return [{name:file.name, mimeType:'image/jpeg', group, data:await blobToB64(blob)}];
+  }
+  return [{name:file.name, mimeType:type||'application/octet-stream', group, data:await blobToB64(file)}];
+}
+// FALLBACK (used only when the as-is bundle is too big to send whole): render each PDF page
+// to a downscaled image and shrink photos — the previous behaviour — so a large bundle still
+// goes through instead of being rejected.
+async function renderFileToPages(file,group){
   const type=file.type||''; const out=[];
   if(type==='application/pdf' || /\.pdf$/i.test(file.name)){
     pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
-    const isPolicy = (group==='policy document');
-    const cap = isPolicy ? 5 : 10;         // policy: first 5 pages — coverage/co-pay/room-cap tables live here; keeps the model fast
-    const maxDim = isPolicy ? 1000 : 1850; // policy is large-text tables → lower res is fine & keeps the whole policy small
-    const q = isPolicy ? 0.5 : 0.60;       // claim bills stay sharp for line-items; slightly lower q frees room for the policy
+    const isPolicy=(group==='policy document');
+    const cap=isPolicy?5:10;
+    const maxDim=isPolicy?1000:1850;
+    const q=isPolicy?0.5:0.60;
     const pages=Math.min(pdf.numPages,cap);
     for(let pn=1;pn<=pages;pn++){
       const page=await pdf.getPage(pn);
@@ -443,39 +462,53 @@ async function fileToParts(file,group){
   }
   return out;
 }
+// Pack rendered pages into the size budget: policy inside a reserved slice first, claim docs after.
+function packToFit(policyFiles, claimFiles, budget, reserve){
+  const parts=[]; let total=0;
+  function addGroup(files, cap){
+    const maxLen=files.reduce((m,a)=>Math.max(m,a.length),0);
+    for(let idx=0; idx<maxLen; idx++) for(const arr of files){
+      if(idx>=arr.length) continue;
+      const pt=arr[idx]; const sz=pt.data?pt.data.length:0;
+      if(total+sz>cap) return;
+      total+=sz; parts.push(pt);
+    }
+  }
+  addGroup(policyFiles, reserve);
+  addGroup(claimFiles, budget);
+  return parts;
+}
 
 async function runAnalyzing(payload){
   resetAnalyzing(); show('analyzing'); animateSteps();
   const minWait=new Promise(r=>setTimeout(r,1200));
   if(!payload){ await minWait; claim=sampleClaim; claimSource='sample'; render(); show('results'); return; }
   try{
-    // Claim documents (bills, imaging/lab reports, discharge) are what the document & amount
-    // checks depend on — pack them FIRST and in full, so no bill page or report ever gets
-    // dropped by the size budget. Policy pages (coverage/clause lookup) fill the remainder.
     const claimSrc=[...payload.docs.map(f=>['claim document',f]), ...payload.card.map(f=>['mediclaim card',f])];
     const policySrc=payload.policy.map(f=>['policy document',f]);
-    const claimFiles=[]; for(const [g,f] of claimSrc){ claimFiles.push(await fileToParts(f,g)); }
-    const policyFiles=[]; for(const [g,f] of policySrc){ policyFiles.push(await fileToParts(f,g)); }
-    let parts=[]; let total=0; const MAXB=4200000; const POLICY_RESERVE=1200000;
-    // round-robin within a group: every file contributes its first page before any file adds extra pages
-    function addGroup(files, budget){
-      const maxLen=files.reduce((m,a)=>Math.max(m,a.length),0);
-      for(let idx=0; idx<maxLen; idx++){
-        for(const arr of files){
-          if(idx>=arr.length) continue;
-          const pt=arr[idx]; const sz=pt.data?pt.data.length:0;
-          if(total+sz>budget){ return; }
-          total+=sz; parts.push(pt);
-        }
+    const UPLOAD_LIMIT=4300000;   // ~4.5 MB transfer limit, with headroom for JSON overhead
+    const sizeOf=(arr)=>arr.reduce((s,p)=>s+(p.data?p.data.length:0),0);
+
+    // STEP 1 — try sending everything AS-IS: full quality, every page, nothing re-rendered.
+    const claimAsIs=[]; for(const [g,f] of claimSrc){ claimAsIs.push(await fileToParts(f,g)); }
+    const policyAsIs=[]; for(const [g,f] of policySrc){ policyAsIs.push(await fileToParts(f,g)); }
+    let parts=[]; for(const arr of [...policyAsIs, ...claimAsIs]) for(const pt of arr) parts.push(pt);
+    if(!parts.length){ await minWait; showError('Couldn’t read these files.', 'Try clearer PDFs or photos.'); return; }
+
+    // STEP 2 — if that's too big to send, fall back to the previous render-and-shrink-to-fit
+    // method so a large bundle still goes through (unchanged behaviour for big clear claims).
+    if(sizeOf(parts) > UPLOAD_LIMIT){
+      const claimR=[]; for(const [g,f] of claimSrc){ claimR.push(await renderFileToPages(f,g)); }
+      const policyR=[]; for(const [g,f] of policySrc){ policyR.push(await renderFileToPages(f,g)); }
+      parts = packToFit(policyR, claimR, 4200000, 1200000);
+      // STEP 3 — still can't fit even after shrinking → a genuinely too-large upload.
+      if(!parts.length || sizeOf(parts) > UPLOAD_LIMIT){
+        await minWait;
+        showError('Files are over the 4.5 MB upload limit',
+          'Even after compressing, these documents are too large to send. Please upload a smaller or more compressed PDF, or fewer files at once.');
+        return;
       }
     }
-    // Policy first, inside a reserved slice, so the coverage / co-pay / room-rent pages are
-    // never crowded out by a large claim bundle. The policy renders small, so this reserve
-    // costs the claim docs almost nothing.
-    addGroup(policyFiles, POLICY_RESERVE);
-    // Claim docs (bills + reports + discharge) fill the remaining budget, high-res, bills first.
-    addGroup(claimFiles, MAXB);
-    if(!parts.length){ await minWait; showError('Couldn’t read these files.', 'Try clearer PDFs or photos.'); return; }
     const rel=(document.getElementById('relSelect')||{}).value||'';
     const reqBody=JSON.stringify({files:parts, relationship:rel});
     // One automatic retry if the connection drops mid-request ("Failed to fetch").
